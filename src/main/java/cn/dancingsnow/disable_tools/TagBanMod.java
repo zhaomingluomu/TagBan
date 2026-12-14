@@ -1,23 +1,27 @@
 package cn.dancingsnow.disable_tools;
 
 import com.mojang.logging.LogUtils;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.api.distmarker.OnlyIn;
+import net.minecraftforge.client.ConfigScreenHandler;
 import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.fml.ModContainer;
+import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.config.ModConfig;
+import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.slf4j.Logger;
-import java.util.List;
-import java.util.regex.Pattern;
-import java.util.ArrayList;
-import java.util.Collections;
+
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.Map;
+import java.util.regex.Pattern;
 
 @Mod(TagBanMod.MODID)
 public class TagBanMod {
@@ -25,6 +29,11 @@ public class TagBanMod {
     // Mod constants
     public static final String MODID = "tagban";
     public static final Logger LOGGER = LogUtils.getLogger();
+
+    // 目标MC版本
+    // Target MC version
+    public static final String TARGET_MC_VERSION = "1.20.1";
+    public static final boolean IS_TARGET_VERSION = checkIsTargetVersion();
 
     // 缓存编译后的正则表达式模式
     // Cached compiled regex patterns
@@ -54,6 +63,61 @@ public class TagBanMod {
         }
     }
 
+    /**
+     * 检查当前是否为目标MC版本
+     * Check if current MC version is the target version
+     */
+    private static boolean checkIsTargetVersion() {
+        try {
+            String mcVersion = getMinecraftVersion();
+            boolean isTarget = TARGET_MC_VERSION.equals(mcVersion);
+            LOGGER.info("Minecraft 版本: {}, 目标版本: {}, {}",
+                    mcVersion, TARGET_MC_VERSION,
+                    isTarget ? "版本匹配" : "版本不匹配");
+            return isTarget;
+        } catch (Exception e) {
+            LOGGER.warn("无法检测Minecraft版本，默认禁用配置界面 / Unable to detect Minecraft version, disabling config screen by default: {}", e.getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * 获取Minecraft版本号
+     * Get Minecraft version
+     */
+    private static String getMinecraftVersion() {
+        // 方法1：通过ModList获取
+        // Method 1: Get from ModList
+        try {
+            Optional<? extends ModContainer> minecraftMod = ModList.get().getModContainerById("minecraft");
+            if (minecraftMod.isPresent()) {
+                return minecraftMod.get().getModInfo().getVersion().toString();
+            }
+        } catch (Exception e) {
+            LOGGER.debug("{}", e.getMessage());
+        }
+
+        // 方法2：通过系统属性获取
+        // Method 2: Get from system property
+        try {
+            String version = System.getProperty("minecraft.version");
+            if (version != null && !version.isEmpty()) {
+                return version;
+            }
+        } catch (Exception e) {
+            LOGGER.debug("{}", e.getMessage());
+        }
+
+        // 方法3：回退到默认版本
+        // Method 3: Fallback to default version
+        try {
+            return TARGET_MC_VERSION;
+        } catch (Exception e) {
+            LOGGER.debug("{}", e.getMessage());
+            return TARGET_MC_VERSION;
+        }
+    }
+
     public TagBanMod() {
         IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();
 
@@ -63,8 +127,15 @@ public class TagBanMod {
 
         modEventBus.addListener(this::onCommonSetup);
 
-        if (clothConfigAvailable) {
+        // 根据版本和Cloth Config可用性决定是否注册配置界面
+        // Register config screen based on version and Cloth Config availability
+        if (IS_TARGET_VERSION && clothConfigAvailable) {
             modEventBus.addListener(this::onClientSetup);
+            LOGGER.info("配置界面已注册 / Config screen registered");
+        } else if (!IS_TARGET_VERSION) {
+            LOGGER.info("非目标版本{}，配置界面已禁用 / Not target version {}, config screen disabled", TARGET_MC_VERSION, TARGET_MC_VERSION);
+        } else if (!clothConfigAvailable) {
+            LOGGER.info("Cloth Config 不可用，配置界面已禁用 / Cloth Config unavailable, config screen disabled");
         }
 
         LOGGER.info("TagBan Mod 已加载 / TagBan Mod loaded");
@@ -81,26 +152,17 @@ public class TagBanMod {
         });
     }
 
-    @net.minecraftforge.api.distmarker.OnlyIn(Dist.CLIENT)
-    private void onClientSetup(final net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent event) {
+    @OnlyIn(Dist.CLIENT)
+    private void onClientSetup(final FMLClientSetupEvent event) {
         // 客户端设置 - 注册配置界面
         // Client setup - register config screen
-        if (clothConfigAvailable) {
+        if (IS_TARGET_VERSION && clothConfigAvailable) {
             event.enqueueWork(() -> {
                 try {
                     ModLoadingContext.get().registerExtensionPoint(
-                            net.minecraftforge.client.ConfigScreenHandler.ConfigScreenFactory.class,
-                            () -> new net.minecraftforge.client.ConfigScreenHandler.ConfigScreenFactory(
-                                    (client, parent) -> {
-                                        try {
-                                            return (net.minecraft.client.gui.screens.Screen) Class.forName("cn.dancingsnow.disable_tools.TagBanConfigScreen")
-                                                    .getMethod("create", net.minecraft.client.gui.screens.Screen.class)
-                                                    .invoke(null, parent);
-                                        } catch (Exception e) {
-                                            LOGGER.error("无法创建配置界面 / Failed to create config screen", e);
-                                            return parent;
-                                        }
-                                    }
+                            ConfigScreenHandler.ConfigScreenFactory.class,
+                            () -> new ConfigScreenHandler.ConfigScreenFactory(
+                                    (client, parent) -> TagBanConfigScreen.create(parent)
                             )
                     );
                     LOGGER.info("配置界面已注册 / Config screen registered");
@@ -233,5 +295,13 @@ public class TagBanMod {
         // 清空物品缓存
         // Clear item cache
         itemCache.clear();
+    }
+
+    /**
+     * 检查是否为目标版本
+     * Check if it's the target version
+     */
+    public static boolean isTargetVersion() {
+        return IS_TARGET_VERSION;
     }
 }

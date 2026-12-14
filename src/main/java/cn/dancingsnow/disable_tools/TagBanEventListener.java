@@ -9,7 +9,7 @@ import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-@Mod.EventBusSubscriber(modid = TagBanMod.MODID)  // 注册事件订阅器 / Register event subscriber
+@Mod.EventBusSubscriber(modid = TagBanMod.MODID)
 public class TagBanEventListener {
 
     @SubscribeEvent
