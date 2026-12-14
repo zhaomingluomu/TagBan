@@ -9,6 +9,7 @@ import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.config.ModConfig;
+import net.minecraftforge.fml.event.config.ModConfigEvent;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.fml.loading.FMLEnvironment;
@@ -17,6 +18,7 @@ import org.slf4j.Logger;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
@@ -34,8 +36,12 @@ public class TagBanMod {
 
     // Thread-safe maps for patterns and caches
     // 线程安全的模式和缓存映射
-    private static final Map<String, List<Pattern>> patternsMap = new ConcurrentHashMap<>();
-    private static final Map<String, Map<Item, Boolean>> cachesMap = new ConcurrentHashMap<>();
+    // Using AtomicReference for atomic swap during reload
+    // 使用 AtomicReference 在重载时进行原子替换
+    private static final AtomicReference<Map<String, List<Pattern>>> PATTERNS_REF =
+            new AtomicReference<>(Collections.emptyMap());
+    private static final AtomicReference<Map<String, Map<Item, Boolean>>> CACHES_REF =
+            new AtomicReference<>(Collections.emptyMap());
 
     // Track whether Cloth Config is available at runtime
     // 追踪 Cloth Config 是否在运行时可用
@@ -48,6 +54,10 @@ public class TagBanMod {
         // 注册配置文件
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, TagBanConfig.SPEC, "tagban.toml");
         modEventBus.addListener(this::onCommonSetup);
+
+        // Listen for config reload events to recompile patterns
+        // 监听配置重载事件，重新编译正则
+        modEventBus.addListener(this::onConfigReload);
 
         // Detect Cloth Config availability
         // 检测 Cloth Config 是否可用
@@ -69,8 +79,27 @@ public class TagBanMod {
         event.enqueueWork(() -> {
             compilePatterns();
             LOGGER.info("[TagBan] Patterns compiled successfully. {} global blacklist entries.",
-                    patternsMap.getOrDefault("GLOBAL_BLACK", Collections.emptyList()).size());
+                    PATTERNS_REF.get().getOrDefault("GLOBAL_BLACK", Collections.emptyList()).size());
         });
+    }
+
+    /**
+     * Handles config reload events.
+     * 处理配置重载事件。
+     *
+     * Forge fires ModConfigEvent.Loading when a config is first loaded
+     * and ModConfigEvent.Reloading when the file watcher detects a change.
+     * Both are handled here to keep patterns in sync.
+     *
+     * Forge 在配置首次加载时触发 ModConfigEvent.Loading，
+     * 文件监听器检测到变更时触发 ModConfigEvent.Reloading。
+     * 两者都在此处理，保持正则同步。
+     */
+    private void onConfigReload(final ModConfigEvent event) {
+        if (event.getConfig().getSpec() == TagBanConfig.SPEC) {
+            compilePatterns();
+            LOGGER.info("[TagBan] Configuration reloaded, patterns recompiled.");
+        }
     }
 
     /**
@@ -98,20 +127,29 @@ public class TagBanMod {
 
     /**
      * Compiles all pattern lists from config and clears caches.
+     * Uses AtomicReference for atomic swap to avoid race conditions
+     * during concurrent event handling.
+     *
      * 从配置编译所有模式列表，并清空缓存。
+     * 使用 AtomicReference 原子替换，避免并发事件处理时的竞态条件。
      */
     public static void compilePatterns() {
-        patternsMap.clear();
-        cachesMap.clear();
+        Map<String, List<Pattern>> newPatterns = new ConcurrentHashMap<>();
+        Map<String, Map<Item, Boolean>> newCaches = new ConcurrentHashMap<>();
 
-        patternsMap.put("GLOBAL_WHITE", compileList(TagBanConfig.INSTANCE.globalWhitelist.get()));
-        patternsMap.put("GLOBAL_BLACK", compileList(TagBanConfig.INSTANCE.globalBlacklist.get()));
+        newPatterns.put("GLOBAL_WHITE", compileList(TagBanConfig.INSTANCE.globalWhitelist.get()));
+        newPatterns.put("GLOBAL_BLACK", compileList(TagBanConfig.INSTANCE.globalBlacklist.get()));
 
         for (String t : ACTION_TYPES) {
-            patternsMap.put(t + "_BLACK", compileList(getConfigList(t, false)));
-            patternsMap.put(t + "_WHITE", compileList(getConfigList(t, true)));
-            cachesMap.put(t, new ConcurrentHashMap<>());
+            newPatterns.put(t + "_BLACK", compileList(getConfigList(t, false)));
+            newPatterns.put(t + "_WHITE", compileList(getConfigList(t, true)));
+            newCaches.put(t, new ConcurrentHashMap<>());
         }
+
+        // Atomic swap
+        // 原子替换
+        PATTERNS_REF.set(newPatterns);
+        CACHES_REF.set(newCaches);
     }
 
     /**
@@ -165,7 +203,7 @@ public class TagBanMod {
     public static boolean check(Item item, String type) {
         if (item == null || type == null) return false;
 
-        Map<Item, Boolean> cache = cachesMap.get(type);
+        Map<Item, Boolean> cache = CACHES_REF.get().get(type);
         if (cache == null) return false;
 
         return cache.computeIfAbsent(item, i -> {
@@ -193,7 +231,7 @@ public class TagBanMod {
      * 检查物品 ID 是否匹配给定列表中的任一模式。
      */
     private static boolean matchAny(String id, String listKey) {
-        List<Pattern> ps = patternsMap.get(listKey);
+        List<Pattern> ps = PATTERNS_REF.get().get(listKey);
         if (ps == null || ps.isEmpty()) return false;
         for (Pattern p : ps) {
             if (p.matcher(id).matches()) return true;

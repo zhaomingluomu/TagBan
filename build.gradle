@@ -1,73 +1,122 @@
+
 plugins {
+    // Eclipse IDE 支持 / Eclipse IDE support
     id 'eclipse'
+
+    // IntelliJ IDEA 支持 / IntelliJ IDEA support
     id 'idea'
+
+    // Maven 发布支持 / Maven publishing support
     id 'maven-publish'
+
+    // Java 库插件：提供 api、implementation 等依赖配置 / Java Library plugin: provides api, implementation, etc.
+    id 'java-library'  // 添加这一行 / Added this line
+
+    // ForgeGradle 插件，版本范围 [6.0, 6.2) / ForgeGradle plugin, version range [6.0, 6.2)
     id 'net.minecraftforge.gradle' version '[6.0,6.2)'
 }
 
+// 项目版本，通常来自 gradle.properties / Project version, usually from gradle.properties
 version = mod_version
+
+// 项目组名，通常来自 gradle.properties / Project group, usually from gradle.properties
 group = mod_group_id
 
 base {
+    // 生成的归档文件基础名称 / Base name of generated archive files
     archivesName = mod_id
 }
 
+// 使用 Java 17 工具链 / Use Java 17 toolchain
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
+// 打印当前 Java、JVM、架构信息，便于调试 / Print current Java, JVM, and architecture info for debugging
 println "Java: ${System.getProperty 'java.version'}, JVM: ${System.getProperty 'java.vm.version'} (${System.getProperty 'java.vendor'}), Arch: ${System.getProperty 'os.arch'}"
+
 minecraft {
+    // 设置 Minecraft 映射通道和版本 / Set Minecraft mappings channel and version
     mappings channel: mapping_channel, version: mapping_version
 
     runs {
+        // 对所有运行配置生效 / Apply to all run configurations
         configureEach {
+            // 运行目录 / Working directory
             workingDirectory project.file('run')
+
+            // Forge 日志标记 / Forge logging markers
             property 'forge.logging.markers', 'REGISTRIES'
+
+            // Forge 控制台日志等级 / Forge console logging level
             property 'forge.logging.console.level', 'debug'
+
             mods {
+                // 将主源集作为 mod 加载 / Load the main source set as a mod
                 "${mod_id}" {
                     source sourceSets.main
                 }
             }
         }
 
+        // 客户端运行配置 / Client run configuration
         client {
             property 'forge.enabledGameTestNamespaces', mod_id
         }
 
+        // 服务端运行配置 / Server run configuration
         server {
             property 'forge.enabledGameTestNamespaces', mod_id
-            args '--nogui'
+            args '--nogui' // 不启动 GUI / Do not start GUI
         }
 
+        // 游戏测试服务端运行配置 / GameTest server run configuration
         gameTestServer {
             property 'forge.enabledGameTestNamespaces', mod_id
         }
 
+        // 数据生成运行配置 / Data generation run configuration
         data {
             workingDirectory project.file('run-data')
+
+            // 数据生成参数：指定 mod、全部生成器、输出目录、已有资源目录
+            // Data generation args: mod id, all generators, output dir, existing resources dir
             args '--mod', mod_id, '--all', '--output', file('src/generated/resources/'), '--existing', file('src/main/resources/')
         }
     }
 }
 
+// 将生成的资源目录加入主资源源集 / Add generated resources directory to main resources source set
 sourceSets.main.resources { srcDir 'src/generated/resources' }
 
 repositories {
+    // 当前为空，可在此添加额外仓库 / Currently empty; add extra repositories here if needed
 }
 
 dependencies {
+    // 添加 Minecraft Forge 依赖 / Add Minecraft Forge dependency
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
 }
 
 tasks.named('processResources', ProcessResources).configure {
+    // 需要替换的属性集合，用于填充 mods.toml、pack.mcmeta 等文件
+    // Properties to replace, used to fill mods.toml, pack.mcmeta, etc.
     var replaceProperties = [
-            minecraft_version: minecraft_version, minecraft_version_range: minecraft_version_range,
-            forge_version: forge_version, forge_version_range: forge_version_range,
-            loader_version_range: loader_version_range,
-            mod_id: mod_id, mod_name: mod_name, mod_license: mod_license, mod_version: mod_version,
-            mod_authors: mod_authors, mod_description: mod_description,
+            minecraft_version      : minecraft_version,
+            minecraft_version_range: minecraft_version_range,
+            forge_version          : forge_version,
+            forge_version_range    : forge_version_range,
+            loader_version_range   : loader_version_range,
+            mod_id                 : mod_id,
+            mod_name               : mod_name,
+            mod_license            : mod_license,
+            mod_version            : mod_version,
+            mod_authors            : mod_authors,
+            mod_description        : mod_description,
     ]
+
+    // 将属性声明为任务输入，便于增量构建 / Declare properties as task inputs for incremental builds
     inputs.properties replaceProperties
+
+    // 匹配这些文件并进行属性展开替换 / Match these files and expand/replace properties
     filesMatching(['META-INF/mods.toml', 'pack.mcmeta']) {
         expand replaceProperties + [project: project]
     }
@@ -75,6 +124,7 @@ tasks.named('processResources', ProcessResources).configure {
 
 tasks.named('jar', Jar).configure {
     manifest {
+        // 设置 jar 清单属性 / Set jar manifest attributes
         attributes([
                 'Specification-Title'     : mod_id,
                 'Specification-Vendor'    : mod_authors,
@@ -85,16 +135,22 @@ tasks.named('jar', Jar).configure {
                 'Implementation-Timestamp': new Date().format("yyyy-MM-dd'T'HH:mm:ssZ")
         ])
     }
+
+    // jar 构建完成后执行 reobfJar，将开发映射重新混淆为发布映射
+    // Run reobfJar after jar build to reobfuscate from dev mappings to release mappings
     finalizedBy 'reobfJar'
 }
 
 publishing {
     publications {
+        // 注册一个 Maven Java 发布 / Register a Maven Java publication
         register('mavenJava', MavenPublication) {
             artifact jar
         }
     }
+
     repositories {
+        // 发布到项目目录下的本地 mcmodsrepo 仓库 / Publish to local mcmodsrepo directory
         maven {
             url "file://${project.projectDir}/mcmodsrepo"
         }
@@ -102,12 +158,24 @@ publishing {
 }
 
 tasks.withType(JavaCompile).configureEach {
+    // 统一 Java 编译编码为 UTF-8 / Set Java compile encoding to UTF-8
     options.encoding = 'UTF-8'
 }
+
 repositories {
+    // 添加 Shedaniel 的 Maven 仓库，用于 Cloth Config 等依赖
+    // Add Shedaniel Maven repository for Cloth Config and related dependencies
     maven { url "https://maven.shedaniel.me/" }
 }
 
 dependencies {
-    implementation fg.deobf("me.shedaniel.cloth:cloth-config-forge:11.1.118")
+    // 再次声明 Minecraft Forge 依赖；Gradle 会合并多个 dependencies 块
+    // Declare Minecraft Forge dependency again; Gradle merges multiple dependencies blocks
+    minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
+
+    // 添加 Cloth Config Forge API
+    // Add Cloth Config Forge API
+    // api：该依赖会暴露给依赖本项目的模块 / api: exposed to modules depending on this project
+    // fg.deobf：将生产混淆依赖转换为开发映射依赖 / fg.deobf: convert production obfuscated dependency to dev mappings
+    api fg.deobf("me.shedaniel.cloth:cloth-config-forge:11.1.118")
 }

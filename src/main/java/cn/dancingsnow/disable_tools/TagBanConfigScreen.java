@@ -28,15 +28,9 @@ public class TagBanConfigScreen {
      * 创建并返回配置界面。
      *
      * @param parent The parent screen to return to
-     * @return The built configuration screen, or the parent if disabled
+     * @return The built configuration screen
      */
     public static Screen create(Screen parent) {
-        // If config screen is disabled, return parent directly
-        // 如果配置界面被禁用，直接返回父界面
-        if (!TagBanConfig.INSTANCE.enableConfigScreen.get()) {
-            return parent;
-        }
-
         try {
             return buildScreen(parent);
         } catch (Throwable e) {
@@ -61,15 +55,6 @@ public class TagBanConfigScreen {
         ConfigEntryBuilder eb = builder.entryBuilder();
         ConfigCategory general = builder.getOrCreateCategory(
                 Component.translatable("category.tagban.general"));
-
-        // Enable/disable config screen toggle
-        // 配置界面开关
-        general.addEntry(eb.startBooleanToggle(
-                        Component.translatable("config.tagban.enable_screen"),
-                        TagBanConfig.INSTANCE.enableConfigScreen.get())
-                .setDefaultValue(TagBanConfig.DEFAULT_ENABLE_SCREEN)
-                .setSaveConsumer(TagBanConfig.INSTANCE.enableConfigScreen::set)
-                .build());
 
         // Global lists and tooltip
         // 全局列表和提示文本
@@ -114,7 +99,7 @@ public class TagBanConfigScreen {
                         Component.translatable(key),
                         new ArrayList<>(val.get()))
                 .setDefaultValue(defaultVal)
-                .setSaveConsumer(val::set)
+                .setSaveConsumer(newVal -> val.set(newVal))
                 .build());
     }
 

@@ -7,7 +7,7 @@ credits="Thanks to all contributors"
 
 [[mods]]
 modId="tagban"
-version="1.0.2"
+version="1.0.3"
 displayName="TagBan"
 description="A highly configurable mod that disables specific tools and items based on regex patterns. Supports blacklist/whitelist system with visual tooltip feedback. "
 authors="ZhaomingLuomu"

@@ -21,6 +21,13 @@ public class TagBanConfigScreenRegistrar {
      * Registers the config screen factory with Forge.
      * Must only be called after verifying Cloth Config is loaded.
      * 向 Forge 注册配置界面工厂。必须在验证 Cloth Config 已加载后才能调用。
+     *
+     * Note: Forge 1.20.x introduced MinecraftForge.registerConfigScreen()
+     * as a simpler alternative, but the ModLoadingContext approach remains
+     * compatible across 1.18-1.20.
+     *
+     * 注意：Forge 1.20.x 引入了 MinecraftForge.registerConfigScreen() 简化写法，
+     * 但 ModLoadingContext 方式在 1.18-1.20 全版本兼容。
      */
     public static void register() {
         ModLoadingContext.get().registerExtensionPoint(

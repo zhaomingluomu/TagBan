@@ -3,6 +3,7 @@ package cn.dancingsnow.disable_tools;
 
 import net.minecraftforge.common.ForgeConfigSpec;
 import org.apache.commons.lang3.tuple.Pair;
+
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -20,7 +21,6 @@ public class TagBanConfig {
             "minecraft:.*_shovel", "minecraft:.*_sword"
     );
     public static final List<String> DEFAULT_EMPTY_LIST = Collections.emptyList();
-    public static final boolean DEFAULT_ENABLE_SCREEN = true;
 
     public static final String DEF_G_TT = "tooltip.tagban.global";
     public static final String DEF_BREAK_TT = "tooltip.tagban.break";
@@ -55,20 +55,21 @@ public class TagBanConfig {
     public final ForgeConfigSpec.ConfigValue<String> interactTooltip;
     public final ForgeConfigSpec.ConfigValue<String> useTooltip;
     public final ForgeConfigSpec.ConfigValue<String> armorTooltip;
-    public final ForgeConfigSpec.BooleanValue enableConfigScreen;
 
     public TagBanConfig(ForgeConfigSpec.Builder builder) {
         builder.comment("TagBan Comprehensive Interception Config / TagBan 综合拦截配置")
                 .push("general");
 
         globalBlacklist = builder
-                .comment("Global blacklist patterns (regex). Items matching any pattern are banned from ALL actions.")
+                .comment("Global blacklist patterns (regex). Items matching any pattern are banned from ALL actions.",
+                        "全局黑名单正则模式。匹配的物品会被所有动作禁止。")
                 .defineList("globalBlacklist", DEFAULT_GLOBAL_BLACK, TagBanConfig::validateString);
         globalWhitelist = builder
-                .comment("Global whitelist patterns (regex). Items matching are EXEMPT from global blacklist.")
+                .comment("Global whitelist patterns (regex). Items matching are EXEMPT from ALL blacklists.",
+                        "全局白名单正则模式。匹配的物品豁免所有黑名单。")
                 .defineList("globalWhitelist", DEFAULT_EMPTY_LIST, TagBanConfig::validateString);
 
-        builder.comment("Per-action blacklists").push("blacklists");
+        builder.comment("Per-action blacklists", "各动作黑名单").push("blacklists");
         breakBlacklist = builder.defineList("breakBlacklist", DEFAULT_EMPTY_LIST, TagBanConfig::validateString);
         attackBlacklist = builder.defineList("attackBlacklist", DEFAULT_EMPTY_LIST, TagBanConfig::validateString);
         interactBlacklist = builder.defineList("interactBlacklist", DEFAULT_EMPTY_LIST, TagBanConfig::validateString);
@@ -76,7 +77,7 @@ public class TagBanConfig {
         armorBlacklist = builder.defineList("armorBlacklist", DEFAULT_EMPTY_LIST, TagBanConfig::validateString);
         builder.pop();
 
-        builder.comment("Per-action whitelists (override blacklists)").push("whitelists");
+        builder.comment("Per-action whitelists (override all blacklists)", "各动作白名单（覆盖所有黑名单）").push("whitelists");
         breakWhitelist = builder.defineList("breakWhitelist", DEFAULT_EMPTY_LIST, TagBanConfig::validateString);
         attackWhitelist = builder.defineList("attackWhitelist", DEFAULT_EMPTY_LIST, TagBanConfig::validateString);
         interactWhitelist = builder.defineList("interactWhitelist", DEFAULT_EMPTY_LIST, TagBanConfig::validateString);
@@ -84,7 +85,7 @@ public class TagBanConfig {
         armorWhitelist = builder.defineList("armorWhitelist", DEFAULT_EMPTY_LIST, TagBanConfig::validateString);
         builder.pop();
 
-        builder.comment("Tooltip translation keys").push("tooltips");
+        builder.comment("Tooltip translation keys", "提示文本本地化键").push("tooltips");
         globalTooltip = builder.define("globalTooltip", DEF_G_TT);
         breakTooltip = builder.define("breakTooltip", DEF_BREAK_TT);
         attackTooltip = builder.define("attackTooltip", DEF_ATTACK_TT);
@@ -93,9 +94,6 @@ public class TagBanConfig {
         armorTooltip = builder.define("armorTooltip", DEF_ARMOR_TT);
         builder.pop();
 
-        enableConfigScreen = builder
-                .comment("Enable Cloth Config screen (requires Cloth Config mod installed)")
-                .define("enableConfigScreen", DEFAULT_ENABLE_SCREEN);
         builder.pop();
     }
 
